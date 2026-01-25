@@ -35,37 +35,6 @@ services:
       retries: 10
       start_period: 10s
 
-  vault:
-    image: hashicorp/vault:latest
-    ports:
-      - "8200:8200"
-    environment:
-      VAULT_DEV_ROOT_TOKEN_ID: "root"
-      VAULT_DEV_LISTEN_ADDRESS: "0.0.0.0:8200"
-    cap_add:
-      - IPC_LOCK
-    command: server -dev -dev-root-token-id="root"
-
-  vault-init:
-    image: hashicorp/vault:latest
-    depends_on:
-      - vault
-    environment:
-      VAULT_ADDR: "http://vault:8200"
-      VAULT_TOKEN: "root"
-    env_file:
-      - ./auth-service/.env
-      - ./.env
-    entrypoint: >
-      /bin/sh -c "
-        sleep 5 &&
-        vault kv put secret/database password=$$DB_PASSWORD &&
-        vault kv put secret/keycloak client_secret=$$CLIENT_SECRET &&
-        vault kv put secret/session secret=$$SESSION_SECRET &&
-        vault kv put secret/s3 access_key=$$S3_ACCESS_KEY secret_key=$$S3_SECRET_KEY &&
-        echo '✅ Secrets chargés dans Vault depuis les fichiers .env!'
-      "
-
   auth-service:
     build: ./auth-service
     ports:
@@ -75,8 +44,6 @@ services:
         condition: service_healthy
       keycloak:
         condition: service_started
-      vault-init:
-        condition: service_completed_successfully
     env_file:
       - ./auth-service/.env
 
@@ -91,8 +58,6 @@ services:
         condition: service_started
       minio:
         condition: service_started
-      vault-init:
-        condition: service_completed_successfully
     env_file:
       - ./metadata-service/.env
 
@@ -137,4 +102,3 @@ volumes:
   mysql-data:
   keycloak-data:
   minio_data:
-  vault_data:

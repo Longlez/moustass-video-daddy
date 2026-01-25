@@ -1,26 +1,19 @@
 const express = require("express");
-const { initDb } = require("./auth-db");
-const { configureSecurity } = require("./config/security");
-const { configureSession } = require("./config/session");
-const { configurePassport } = require("./config/passport");
-const authRoutes = require("./routes/authRoutes");
+const { initDb } = require("./src/auth-db");
+const { configureSecurity } = require("./src/config/security");
+const { configureSession } = require("./src/config/session");
+const { configurePassport } = require("./src/config/passport");
+const authRoutes = require("./src/routes/authRoutes");
 
 const app = express();
 const PORT = 3000;
 
-// Configuration de la sécurité (CORS, rate limiting)
 configureSecurity(app);
-
-// Configuration de la session
 configureSession(app);
-
-// Configuration de Passport
 configurePassport(app);
 
-// Routes
 app.use("/", authRoutes);
 
-// Initialisation de la base de données et démarrage du serveur
 initDb()
   .then(() => {
     app.listen(PORT, () => {
