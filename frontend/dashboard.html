@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Moustass Vidéo - Dashboard</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<script type="module">
+import { loadLayout, METADATA_BASE } from './assets/app.js';
+
+// Fonction pour marquer un message comme lu
+async function markAsRead(messageId) {
+  const res = await fetch(`${METADATA_BASE}/messages/read/${messageId}`, {
+    method: 'PUT',
+    credentials: 'include'
+  });
+  return res.ok;
+}
+
+// Fonction pour vérifier l'authenticité d'un message
+async function verifyMessage(messageId) {
+  const verifyBtn = document.getElementById(`verify-${messageId}`);
+  const originalText = verifyBtn.textContent;
+  verifyBtn.textContent = '⏳ Vérification...';
+  verifyBtn.disabled = true;
+
+  try {
+    const res = await fetch(`${METADATA_BASE}/messages/verify/${messageId}`, {
+      method: 'GET',
+      credentials: 'include'
+    });
+
+    if (!res.ok) {
+      alert('❌ Erreur lors de la vérification');
+      return;
+    }
+
+    const result = await res.json();
+
+    if (result.isValid) {
+      alert('✅ Message authentique !\n\n' + result.message);
+    } else {
+      alert('❌ Message non authentique !\n\n' + result.message);
+    }
+
+  } catch (err) {
+    console.error(err);
+    alert('❌ Erreur réseau lors de la vérification');
+  } finally {
+    verifyBtn.textContent = originalText;
+    verifyBtn.disabled = false;
+  }
+}
+
+async function loadMessages() {
+  const res = await fetch(METADATA_BASE + '/messages/recue', { credentials: 'include' });
+  const list = document.getElementById('messages-list');
+  if (!res.ok) {
+    list.innerHTML = '<p style="color:red">Erreur chargement</p>';
+    return;
+  }
+
+  const messages = await res.json();
+  if (!messages.length) {
+    list.innerHTML = '<p class="no-messages">Aucun message</p>';
+    return;
+  }
+
+  list.innerHTML = '';
+  messages.forEach(m => {
+    const div = document.createElement('div');
+    div.className = 'card';
+    div.innerHTML = `
+      <div class="card-header">
+        <h4>De: ${m.owner_name}</h4>
+        <div class="status" id="status-${m.message_id}">${m.read_at ? 'Lu' : 'Non lu'}</div>
+      </div>
+      <div>Reçu le: ${new Date(m.created_at).toLocaleString()}</div>
+      <div>Expire le: ${new Date(m.expires_at).toLocaleString()}</div>
+      </br>
+      <button id="verify-${m.message_id}" class="btn">🔍 Vérifier l'authenticité</button>
+      <button id="read-${m.message_id}" class="btn">📖 Lire le message</button>
+      <div id="content-${m.message_id}" class="message-content" style="margin-top:10px;"></div>
+    `;
+    list.appendChild(div);
+
+    // Bouton Vérifier l'authenticité
+    document.getElementById(`verify-${m.message_id}`).addEventListener('click', async () => {
+      await verifyMessage(m.message_id);
+    });
+
+    // Bouton Lire le message
+    document.getElementById(`read-${m.message_id}`).addEventListener('click', () => {
+      window.location.href = `/view-video.html?id=${m.message_id}`;
+    });
+  });
+}
+
+loadLayout('dashboard.html', `
+  <h2>Vos Messages reçus</h2>
+  <div id="messages-list">Chargement...</div>
+`).then(loadMessages);
+</script>
+</body>
+</html>

@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Moustass Vidéo - Enregistrement</title>
+    <link rel="stylesheet" href="assets/style.css">
+    <style>
+        .recorder-box {
+            border: 2px solid #ccc;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+
+        .controls {
+            margin-top: 10px;
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+        }
+
+        .info-box {
+            margin-top: 10px;
+            font-size: 14px;
+            color: #333;
+        }
+
+        .btn {
+            padding: 10px 15px;
+            cursor: pointer;
+            border: none;
+            border-radius: 5px;
+            font-size: 14px;
+            transition: opacity 0.3s;
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            background-color: #ccc;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        .preview-controls {
+            margin-top: 15px;
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+        }
+
+        .btn-send {
+            background-color: #4CAF50;
+            color: white;
+        }
+
+        .btn-send:hover:not(:disabled) {
+            background-color: #45a049;
+        }
+
+        .btn-cancel {
+            background-color: #f44336;
+            color: white;
+        }
+
+        .btn-cancel:hover:not(:disabled) {
+            background-color: #da190b;
+        }
+
+        .btn-stop {
+            background-color: #ff9800;
+            color: white;
+        }
+
+        .btn-start {
+            background-color: #2196F3;
+            color: white;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="record-video" class="screen">
+        <div class="screen-content" style="max-width:600px; margin:0 auto;">
+            <!-- Vidéo live pendant l'enregistrement -->
+            <video id="recorder" class="recorder-box" width="600" height="400" autoplay muted></video>
+
+            <!-- Vidéo de prévisualisation (cachée au début) -->
+            <video id="preview" class="recorder-box hidden" width="600" height="400" controls></video>
+
+            <!-- Contrôles d'enregistrement -->
+            <div class="controls" id="recordControls">
+                <button class="btn btn-start" id="startBtn">▶️ Démarrer</button>
+                <button class="btn btn-stop" id="stopBtn" disabled>⏹️ Arrêter</button>
+            </div>
+
+            <!-- Contrôles de prévisualisation (cachés au début) -->
+            <div class="preview-controls hidden" id="previewControls">
+                <button class="btn btn-send" id="sendBtn">📤 Envoyer</button>
+                <button class="btn btn-cancel" id="cancelBtn">❌ Annuler</button>
+            </div>
+
+            <div class="info-box" id="videoInfo">
+                <strong>Durée :</strong> 00:00<br>
+                <strong>Taille :</strong> 0 MB
+            </div>
+
+            <p style="color:#666;text-align:center;margin-top:20px;font-size:12px;">
+                Votre vidéo sera :<br>
+                ✓ Signée avec votre clé privée RSA-PSS<br>
+                ✓ Chiffrée en AES-256-GCM<br>
+                ✓ Envoyée en chunks sécurisés au serveur
+            </p>
+        </div>
+    </div>
+
+    <script type="module">
+        import { loadLayout, METADATA_BASE, AUTH_BASE } from './assets/app.js';
+
+        let mediaRecorder, recordedChunks = [];
+        let startTime, durationInterval;
+        let recordedBlob = null;
+        let stream = null;
+
+        // État de l'enregistrement
+        let isRecording = false;
+        let hasRecordedVideo = false; // 🆕 Nouveau flag pour savoir si on a une vidéo
+
+        // Récupérer le destinataire
+        const recipientId = sessionStorage.getItem('recipient_id');
+        if (!recipientId) alert('Destinataire non défini !');
+
+        // Éléments du DOM
+        const startBtn = document.getElementById('startBtn');
+        const stopBtn = document.getElementById('stopBtn');
+        const sendBtn = document.getElementById('sendBtn');
+        const cancelBtn = document.getElementById('cancelBtn');
+        const recorderVideo = document.getElementById('recorder');
+        const previewVideo = document.getElementById('preview');
+        const recordControls = document.getElementById('recordControls');
+        const previewControls = document.getElementById('previewControls');
+
+        // Initialisation de la caméra
+        async function initCamera() {
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+                recorderVideo.srcObject = stream;
+                recorderVideo.play();
+
+                mediaRecorder = new MediaRecorder(stream);
+                mediaRecorder.ondataavailable = e => recordedChunks.push(e.data);
+                mediaRecorder.onstop = showPreview;
+
+            } catch (err) {
+                console.error(err);
+                alert('Impossible d\'accéder à la caméra ou au micro');
+            }
+        }
+
+        // Démarrer l'enregistrement
+        function startRecording() {
+            if (!mediaRecorder || isRecording) return;
+            
+            recordedChunks = [];
+            hasRecordedVideo = false; // 🆕 Réinitialiser le flag
+            mediaRecorder.start(100);
+            isRecording = true;
+            startTime = Date.now();
+            durationInterval = setInterval(updateInfoBox, 500);
+
+            // Mise à jour des boutons
+            startBtn.disabled = true;
+            stopBtn.disabled = false;
+            
+            // 🆕 S'assurer que les boutons preview sont cachés
+            previewControls.classList.add('hidden');
+        }
+
+        // Arrêter l'enregistrement
+        function stopRecording() {
+            if (!mediaRecorder || !isRecording) return;
+            
+            mediaRecorder.stop();
+            isRecording = false;
+            clearInterval(durationInterval);
+
+            // Mise à jour des boutons
+            startBtn.disabled = false;
+            stopBtn.disabled = true;
+        }
+
+        // Afficher la prévisualisation après l'arrêt
+        function showPreview() {
+            // 🆕 Vérifier qu'on a bien des données
+            if (!recordedChunks.length || recordedChunks.length === 0) {
+                console.warn('Aucune donnée enregistrée');
+                return;
+            }
+
+            // Créer le blob de la vidéo
+            recordedBlob = new Blob(recordedChunks, { type: 'video/webm' });
+            
+            // 🆕 Vérifier que le blob a une taille
+            if (recordedBlob.size === 0) {
+                console.warn('Vidéo vide');
+                return;
+            }
+
+            // 🆕 Marquer qu'on a une vidéo valide
+            hasRecordedVideo = true;
+
+            // Arrêter la caméra
+            stopCamera();
+
+            // Masquer la vidéo live et les contrôles d'enregistrement
+            recorderVideo.classList.add('hidden');
+            recordControls.classList.add('hidden');
+
+            // Afficher la prévisualisation
+            previewVideo.src = URL.createObjectURL(recordedBlob);
+            previewVideo.classList.remove('hidden');
+            
+            // 🆕 Afficher les contrôles SEULEMENT si on a une vidéo valide
+            if (hasRecordedVideo) {
+                previewControls.classList.remove('hidden');
+            }
+        }
+
+        // Arrêter la caméra
+        function stopCamera() {
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+                stream = null;
+            }
+        }
+
+        // Annuler et recommencer
+        async function cancelRecording() {
+            // Nettoyer la prévisualisation
+            if (previewVideo.src) {
+                URL.revokeObjectURL(previewVideo.src);
+                previewVideo.src = '';
+            }
+
+            // Réinitialiser les données
+            recordedChunks = [];
+            recordedBlob = null;
+            isRecording = false;
+            hasRecordedVideo = false; // 🆕 Réinitialiser le flag
+
+            // Masquer la prévisualisation et ses contrôles
+            previewVideo.classList.add('hidden');
+            previewControls.classList.add('hidden');
+
+            // Réafficher les contrôles d'enregistrement
+            recorderVideo.classList.remove('hidden');
+            recordControls.classList.remove('hidden');
+
+            // Réinitialiser les boutons
+            startBtn.disabled = false;
+            stopBtn.disabled = true;
+
+            // Réinitialiser l'info box
+            document.getElementById('videoInfo').innerHTML = `
+                <strong>Durée :</strong> 00:00<br>
+                <strong>Taille :</strong> 0 MB`;
+
+            // Redémarrer la caméra
+            await initCamera();
+        }
+
+        // Mettre à jour les infos d'enregistrement
+        function updateInfoBox() {
+            const infoBox = document.getElementById('videoInfo');
+            const elapsed = Date.now() - startTime;
+            const seconds = Math.floor(elapsed / 1000);
+            const minutes = Math.floor(seconds / 60);
+            const secs = seconds % 60;
+
+            const estimatedSize = (recordedChunks.reduce((acc, chunk) => acc + chunk.size, 0) / (1024 * 1024)).toFixed(2);
+
+            infoBox.innerHTML = `
+                <strong>Durée :</strong> ${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}<br>
+                <strong>Taille :</strong> ${estimatedSize} MB`;
+        }
+
+        // Upload après validation
+        async function uploadVideo() {
+            // 🆕 Double vérification avant l'envoi
+            if (!recordedBlob || !hasRecordedVideo) {
+                alert('❌ Aucune vidéo à envoyer');
+                return;
+            }
+
+            // Désactiver les boutons pendant l'envoi
+            sendBtn.disabled = true;
+            cancelBtn.disabled = true;
+            sendBtn.textContent = '⏳ Envoi en cours...';
+
+            try {
+                // Récupérer l'ID du user connecté
+                const profileRes = await fetch(`${AUTH_BASE}/profile`, { credentials: 'include' });
+                if (!profileRes.ok) {
+                    alert('Impossible de récupérer le profil');
+                    return;
+                }
+                const profile = await profileRes.json();
+                const ownerId = profile.user.sub;
+
+                // FormData
+                const formData = new FormData();
+                formData.append('file', recordedBlob, 'video.webm');
+                formData.append('owner_id', ownerId);
+                formData.append('recipient_id', recipientId);
+
+                const res = await fetch(`${METADATA_BASE}/messages/upload`, {
+                    method: 'POST',
+                    body: formData,
+                    credentials: 'include'
+                });
+
+                if (res.ok) {
+                    alert('✅ Vidéo chiffrée et signée envoyée avec succès !');
+                    window.location.href = '/dashboard.html';
+                } else {
+                    const error = await res.json();
+                    alert('❌ Erreur: ' + (error.error || 'Erreur inconnue'));
+                }
+            } catch (err) {
+                console.error(err);
+                alert('❌ Erreur réseau lors de l\'envoi');
+            } finally {
+                // Réactiver les boutons
+                sendBtn.disabled = false;
+                cancelBtn.disabled = false;
+                sendBtn.textContent = '📤 Envoyer';
+            }
+        }
+
+        // Attacher les événements
+        function attachControls() {
+            startBtn.addEventListener('click', startRecording);
+            stopBtn.addEventListener('click', stopRecording);
+            sendBtn.addEventListener('click', uploadVideo);
+            cancelBtn.addEventListener('click', cancelRecording);
+        }
+
+        // Initialisation
+        (async () => {
+            await initCamera();
+            attachControls();
+        })();
+    </script>
+
+</body>
+</html>

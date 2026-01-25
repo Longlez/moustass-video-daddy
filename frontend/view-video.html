@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Moustass Vidéo - Lecture</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <style>
+    .video-container {
+      max-width: 800px;
+      margin: 20px auto;
+      text-align: center;
+    }
+    
+    video {
+      width: 100%;
+      max-width: 800px;
+      border: 2px solid #ccc;
+      border-radius: 8px;
+    }
+
+    .video-info {
+      margin: 20px 0;
+      padding: 15px;
+      background: #f5f5f5;
+      border-radius: 8px;
+    }
+
+    .loading {
+      padding: 40px;
+      text-align: center;
+      font-size: 18px;
+    }
+
+    .error {
+      color: red;
+      padding: 20px;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+<div id="view-video" class="screen">
+  <div class="video-container">
+    <h2>Lecture de la vidéo</h2>
+    
+    <div id="loading" class="loading">
+      ⏳ Déchiffrement de la vidéo en cours...
+    </div>
+
+    <div id="error" class="error" style="display:none;"></div>
+
+    <div id="video-content" style="display:none;">
+      <div class="video-info">
+        <p><strong>De:</strong> <span id="sender"></span></p>
+        <p><strong>Date:</strong> <span id="date"></span></p>
+      </div>
+
+      <video id="videoPlayer" controls></video>
+
+      <div style="margin-top: 20px;">
+        <button class="btn" onclick="window.history.back()">← Retour</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import { METADATA_BASE } from './assets/app.js';
+
+// Récupérer l'ID du message depuis l'URL
+const urlParams = new URLSearchParams(window.location.search);
+const messageId = urlParams.get('id');
+
+if (!messageId) {
+  showError('ID de message manquant');
+}
+
+// Afficher une erreur
+function showError(message) {
+  document.getElementById('loading').style.display = 'none';
+  document.getElementById('error').style.display = 'block';
+  document.getElementById('error').textContent = '❌ Erreur : ' + message;
+}
+
+// Charger et afficher la vidéo
+async function loadVideo() {
+  try {
+    // Récupérer les métadonnées
+    const metaRes = await fetch(`${METADATA_BASE}/messages/video/${messageId}`, {
+      credentials: 'include'
+    });
+    
+    if (!metaRes.ok) {
+      throw new Error('Impossible de récupérer les métadonnées');
+    }
+    
+    const metadata = await metaRes.json();
+    
+    // Parser le manifest
+    let manifest = metadata.manifest;
+    if (typeof manifest === 'string') {
+      manifest = JSON.parse(manifest);
+    }
+    
+    // Récupérer la vidéo déchiffrée directement depuis le serveur
+    console.log('🔓 Récupération de la vidéo déchiffrée...');
+    const videoRes = await fetch(`${METADATA_BASE}/messages/video/${messageId}/decrypt`, {
+      credentials: 'include'
+    });
+    
+    if (!videoRes.ok) {
+      throw new Error('Impossible de déchiffrer la vidéo');
+    }
+    
+    // Créer un blob à partir de la vidéo déchiffrée
+    const videoBlob = await videoRes.blob();
+    const videoUrl = URL.createObjectURL(videoBlob);
+    
+    // Afficher la vidéo
+    console.log('✅ Vidéo prête !');
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('video-content').style.display = 'block';
+    document.getElementById('sender').textContent = metadata.owner_name;
+    document.getElementById('date').textContent = new Date(manifest.created_at).toLocaleString();
+    document.getElementById('videoPlayer').src = videoUrl;
+    
+  } catch (err) {
+    console.error('❌ Erreur:', err);
+    showError(err.message);
+  }
+}
+
+// Lancer le chargement
+loadVideo();
+</script>
+
+</body>
+</html>
