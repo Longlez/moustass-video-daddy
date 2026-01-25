@@ -1,4 +1,5 @@
 const express = require("express");
+const helmet = require("helmet");
 const { initDb } = require("./src/auth-db");
 const { configureSecurity } = require("./src/config/security");
 const { configureSession } = require("./src/config/session");
@@ -7,6 +8,9 @@ const authRoutes = require("./src/routes/authRoutes");
 
 const app = express();
 const PORT = 3000;
+
+// Security middleware
+app.use(helmet());
 
 configureSecurity(app);
 configureSession(app);

@@ -1,12 +1,23 @@
 const express = require("express");
+const rateLimit = require("express-rate-limit");
 const METADATA_URL = process.env.METADATA_SERVICE_URL;
 const passport = require("passport");
 const router = express.Router();
 const authService = require("../services/authService");
 const { requireAuth } = require("../middleware/authMiddleware");
 
+// Rate limiter for login attempts
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 5, // Limit each IP to 5 login requests per windowMs
+  message: "Too many login attempts from this IP, please try again later.",
+  standardHeaders: true, // Return rate limit info in the `RateLimit-*` headers
+  legacyHeaders: false, // Disable the `X-RateLimit-*` headers
+});
+
 router.get(
   "/login",
+  loginLimiter,
   passport.authenticate("openidconnect", { prompt: "login" }),
 );
 
