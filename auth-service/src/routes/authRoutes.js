@@ -1,4 +1,5 @@
 const express = require("express");
+const METADATA_URL = process.env.METADATA_SERVICE_URL;
 const passport = require("passport");
 const router = express.Router();
 const authService = require("../services/authService");
@@ -15,7 +16,7 @@ router.get(
   async (req, res) => {
     try {
       const user = authService.normalizeUserProfile(req.user);
-      await fetch("http://metadata-service:4000/users/sync", {
+      await fetch(`${METADATA_URL}/users/sync`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
