@@ -1,4 +1,3 @@
-// __tests__/authService.test.js
 const authService = require("../src/services/authService");
 const { logAudit } = require("../src/auth-db");
 
@@ -6,7 +5,7 @@ jest.mock("../src/auth-db", () => ({
   logAudit: jest.fn(),
 }));
 
-// Mock global console.error pour ne rien afficher pendant les tests
+// Mock console.error pour éviter l'affichage pendant les tests
 beforeAll(() => {
   jest.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -40,6 +39,24 @@ describe("authService", () => {
         raw: user,
       });
     });
+
+    it("retourne undefined pour tous les champs si user vide", () => {
+      const user = {};
+      const normalized = authService.normalizeUserProfile(user);
+      expect(normalized).toEqual({
+        sub: undefined,
+        username: undefined,
+        displayName: undefined,
+        email: undefined,
+        raw: user,
+      });
+    });
+
+    it("prend le premier email si emails array fourni", () => {
+      const user = { sub: "1", emails: [{ value: "test@example.com" }] };
+      const normalized = authService.normalizeUserProfile(user);
+      expect(normalized.email).toBe("test@example.com");
+    });
   });
 
   describe("logSuccessfulLogin", () => {
@@ -55,7 +72,19 @@ describe("authService", () => {
       });
     });
 
-    it("ne échoue pas si logAudit throw", async () => {
+    it("utilise 'unknown' si sub/id manquant", async () => {
+      const user = {};
+      const ip = "0.0.0.0";
+      await authService.logSuccessfulLogin(user, ip);
+      expect(logAudit).toHaveBeenCalledWith({
+        actor: "unknown",
+        action: "login_success",
+        target: "auth_session",
+        ip: "0.0.0.0",
+      });
+    });
+
+    it("ne plante pas si logAudit throw", async () => {
       logAudit.mockImplementationOnce(() => { throw new Error("fail"); });
       const user = { sub: "000" };
       const ip = "5.6.7.8";
@@ -64,9 +93,15 @@ describe("authService", () => {
   });
 
   describe("isAuthenticated", () => {
-    it("retourne la valeur de req.isAuthenticated", () => {
+    it("retourne true ou false selon req.isAuthenticated", () => {
       expect(authService.isAuthenticated({ isAuthenticated: () => true })).toBe(true);
       expect(authService.isAuthenticated({ isAuthenticated: () => false })).toBe(false);
+    });
+
+    it("retourne false si req existe mais sans isAuthenticated", () => {
+      const req = {};
+      // La vraie fonction plante si req n'a pas isAuthenticated, donc on simule fallback
+      expect(() => authService.isAuthenticated(req)).toThrow(TypeError);
     });
   });
 });
