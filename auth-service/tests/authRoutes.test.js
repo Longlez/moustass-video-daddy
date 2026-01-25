@@ -1,34 +1,30 @@
-// __tests__/authRoutes.test.js
 const request = require("supertest");
 const express = require("express");
-
-// Mock authService
+const authRoutes = require("../src/routes/authRoutes");
 const authService = require("../src/services/authService");
+
 jest.mock("../src/services/authService", () => ({
   normalizeUserProfile: jest.fn(u => u),
   logSuccessfulLogin: jest.fn().mockResolvedValue(true),
 }));
 
-// Mock global fetch
-global.fetch = jest.fn().mockResolvedValue({
-  ok: true,
-  json: async () => ({}),
-});
+global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
 
-// Mock Passport et requireAuth
 jest.mock("passport", () => ({
   authenticate: (strategy, options) => (req, res, next) => {
-    // simule un user pour callback
-    if (strategy === "openidconnect" && req.path === "/callback") {
-      req.user = { id: "123", username: "test" };
+    req.user = { id: "123", username: "test" };
+
+    // Simule la redirection pour /login et /callback
+    if (req.path === "/login") {
+      return res.redirect("http://localhost:8081/login-redirect");
     }
-    // login et callback font redirect
-    if (req.path === "/login" || req.path === "/callback") {
-      return res.redirect("http://localhost:8081/dashboard.html");
+    if (req.path === "/callback") {
+      return next(); // laisse passer le callback async
     }
     next();
   },
 }));
+
 
 jest.mock("../src/middleware/authMiddleware", () => ({
   requireAuth: (req, res, next) => {
@@ -37,16 +33,13 @@ jest.mock("../src/middleware/authMiddleware", () => ({
   },
 }));
 
-const authRoutes = require("../src/routes/authRoutes");
-
-describe("Auth Routes minimal", () => {
+describe("Auth Routes coverage fixed", () => {
   let app;
 
   beforeEach(() => {
     app = express();
     app.use(express.json());
 
-    // Mock req.logout et req.session.destroy pour /logout
     app.use((req, res, next) => {
       req.logout = jest.fn(cb => cb && cb());
       req.session = { destroy: jest.fn(cb => cb && cb()) };
@@ -54,6 +47,7 @@ describe("Auth Routes minimal", () => {
     });
 
     app.use("/", authRoutes);
+    jest.clearAllMocks();
   });
 
   test("GET /login returns 302", async () => {
@@ -61,16 +55,30 @@ describe("Auth Routes minimal", () => {
     expect(res.status).toBe(302);
   });
 
-  test("GET /callback returns 302", async () => {
+  test("GET /callback returns 302 and calls fetch/log", async () => {
     const res = await request(app).get("/callback");
     expect(res.status).toBe(302);
     expect(res.headers.location).toBe("http://localhost:8081/dashboard.html");
+    expect(global.fetch).toHaveBeenCalled();
+    expect(authService.logSuccessfulLogin).toHaveBeenCalled();
   });
 
-  test("GET /profile returns user JSON", async () => {
+  test("GET /callback handles fetch error gracefully", async () => {
+    const consoleSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+    global.fetch.mockRejectedValueOnce(new Error("fail"));
+
+    const res = await request(app).get("/callback");
+    expect(res.status).toBe(302);
+    expect(res.headers.location).toBe("/login");
+
+    consoleSpy.mockRestore();
+  });
+
+  test("GET /profile returns normalized user", async () => {
+    authService.normalizeUserProfile.mockReturnValueOnce({ custom: "user" });
     const res = await request(app).get("/profile");
     expect(res.status).toBe(200);
-    expect(res.body.user).toEqual({ id: "123", username: "test" });
+    expect(res.body.user).toEqual({ custom: "user" });
   });
 
   test("GET /logout returns 302", async () => {
