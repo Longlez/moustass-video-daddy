@@ -1,3 +1,5 @@
+process.env.METADATA_SERVICE_URL = "http://metadata-service:4000";
+
 const request = require("supertest");
 const express = require("express");
 const authRoutes = require("../src/routes/authRoutes");
@@ -10,19 +12,21 @@ jest.mock("../src/services/authService", () => ({
 }));
 
 // Mock global fetch
-global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
+global.fetch = jest.fn().mockResolvedValue({
+  ok: true,
+  json: async () => ({}),
+});
 
 // Mock passport
 jest.mock("passport", () => ({
-  authenticate: (strategy, options) => (req, res, next) => {
+  authenticate: () => (req, res, next) => {
     if (req.path === "/login") {
       req.user = { id: "123", username: "test" };
       return res.redirect("http://localhost:8081/login-redirect");
     }
     if (req.path === "/callback") {
-      // Test case avec name défini
       if (!req.user) req.user = {};
-      next();
+      return next();
     }
     next();
   },
@@ -36,14 +40,13 @@ jest.mock("../src/middleware/authMiddleware", () => ({
   },
 }));
 
-describe("Auth Routes coverage fixed", () => {
+describe("Auth Routes", () => {
   let app;
 
   beforeEach(() => {
     app = express();
     app.use(express.json());
 
-    // Simule req.logout et req.session.destroy
     app.use((req, res, next) => {
       req.logout = jest.fn(cb => cb && cb());
       req.session = { destroy: jest.fn(cb => cb && cb()) };
@@ -51,6 +54,7 @@ describe("Auth Routes coverage fixed", () => {
     });
 
     app.use("/", authRoutes);
+
     jest.clearAllMocks();
     global.fetch.mockClear();
   });
@@ -61,26 +65,26 @@ describe("Auth Routes coverage fixed", () => {
     expect(res.headers.location).toBe("http://localhost:8081/login-redirect");
   });
 
-  test("GET /callback returns 302 and calls fetch/log (user.name defined)", async () => {
-    const res = await request(app).get("/callback").set("X-Forwarded-For", "1.2.3.4");
+  test("GET /callback returns 302 and calls fetch/log (name defined)", async () => {
+    const res = await request(app).get("/callback");
     expect(res.status).toBe(302);
     expect(res.headers.location).toBe("http://localhost:8081/dashboard.html");
     expect(global.fetch).toHaveBeenCalled();
     expect(authService.logSuccessfulLogin).toHaveBeenCalled();
   });
 
-  test("GET /callback returns 302 and uses given_name + family_name if name undefined", async () => {
-    // Simule user sans "name", mais avec given_name + family_name
-    jest.spyOn(authService, "normalizeUserProfile").mockImplementation(u => ({
+  test("GET /callback uses given_name + family_name if name undefined", async () => {
+    authService.normalizeUserProfile.mockReturnValueOnce({
       sub: "123",
       username: "test",
       name: undefined,
       given_name: "John",
       family_name: "Doe",
-      email: "john@example.com"
-    }));
+      email: "john@example.com",
+    });
 
     const res = await request(app).get("/callback");
+
     expect(res.status).toBe(302);
     expect(res.headers.location).toBe("http://localhost:8081/dashboard.html");
     expect(global.fetch).toHaveBeenCalledWith(
@@ -92,26 +96,27 @@ describe("Auth Routes coverage fixed", () => {
           user_id: "123",
           username: "test",
           email: "john@example.com",
-          displayName: "John Doe", // test concat given_name + family_name
+          displayName: "John Doe",
         }),
       })
     );
   });
 
   test("GET /callback handles fetch error gracefully", async () => {
-    const consoleSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+    jest.spyOn(console, "error").mockImplementation(() => {});
     global.fetch.mockRejectedValueOnce(new Error("fail"));
 
     const res = await request(app).get("/callback");
+
     expect(res.status).toBe(302);
     expect(res.headers.location).toBe("/login");
-
-    consoleSpy.mockRestore();
   });
 
   test("GET /profile returns normalized user", async () => {
     authService.normalizeUserProfile.mockReturnValueOnce({ custom: "user" });
+
     const res = await request(app).get("/profile");
+
     expect(res.status).toBe(200);
     expect(res.body.user).toEqual({ custom: "user" });
   });
