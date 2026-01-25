@@ -1,0 +1,20 @@
+{
+  "name": "metadata-service",
+  "version": "1.0.0",
+  "main": "app.js",
+  "scripts": {
+    "test": "jest --coverage"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.965.0",
+    "cors": "^2.8.5",
+    "express": "^4.18.2",
+    "multer": "^2.0.2",
+    "mysql2": "^3.6.5",
+    "node-fetch": "^3.3.2",
+    "node-vault": "^0.10.9"
+  },
+  "devDependencies": {
+    "jest": "^30.2.0"
+  }
+}
