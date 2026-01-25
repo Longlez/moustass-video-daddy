@@ -4,8 +4,11 @@ const session = require('express-session');
  * Configuration des sessions Express
  */
 function configureSession(app) {
+  if (!process.env.SESSION_SECRET) {
+    throw new Error('SESSION_SECRET environment variable is required');
+  }
   app.use(session({
-    secret: process.env.SESSION_SECRET || 'super-secret-change-in-prod',
+    secret: process.env.SESSION_SECRET,
     resave: false,
     saveUninitialized: false,  // false pour éviter sessions vides
     cookie: {

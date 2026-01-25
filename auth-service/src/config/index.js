@@ -10,7 +10,7 @@ module.exports = {
   KEYCLOAK_USERINFO_URL: process.env.KEYCLOAK_USERINFO_URL,
   
   // Session
-  SESSION_SECRET: process.env.SESSION_SECRET || 'super-secret-change-in-prod',
+  SESSION_SECRET: process.env.SESSION_SECRET,
   
   // Database
   DB_HOST: process.env.DB_HOST,
@@ -18,3 +18,8 @@ module.exports = {
   DB_PASSWORD: process.env.DB_PASSWORD,
   DB_NAME: process.env.DB_NAME
 };
+
+// Validate required environment variables
+if (!process.env.SESSION_SECRET) {
+  throw new Error('SESSION_SECRET environment variable is required');
+}
