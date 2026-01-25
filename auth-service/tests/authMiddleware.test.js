@@ -15,6 +15,7 @@ describe("Middleware requireAuth", () => {
 
   beforeEach(() => {
     app = express();
+    app.disable('x-powered-by');
     app.use(express.json());
 
     // Route test pour utiliser le middleware

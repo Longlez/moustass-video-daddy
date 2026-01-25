@@ -45,6 +45,7 @@ describe("Auth Routes", () => {
 
   beforeEach(() => {
     app = express();
+    app.disable('x-powered-by');
     app.use(express.json());
 
     app.use((req, res, next) => {

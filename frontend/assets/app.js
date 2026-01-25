@@ -15,7 +15,7 @@ export async function loadUser() {
 
 export async function loadLayout(activePage, contentHtml) {
   const layout = await fetch('partials/layout.html').then(r => r.text());
-  document.body.innerHTML = layout;
+  document.body.innerHTML = DOMPurify.sanitize(layout);
 
   document.querySelectorAll('.sidebar-item').forEach(item => {
     if (item.dataset.link === activePage) item.classList.add('active');

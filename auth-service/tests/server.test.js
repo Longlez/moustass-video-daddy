@@ -33,6 +33,7 @@ describe("Server minimal", () => {
 
   beforeEach(async () => {
     app = express();
+    app.disable('x-powered-by');
     app.use(express.json());
     configureSecurity(app);
     configureSession(app);
